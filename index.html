@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>墨韵 · 水墨手势交互</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Noto Serif SC', serif;
+    background: #1a1a1a;
+    overflow: hidden;
+    color: #2c2c2c;
+    user-select: none;
+  }
+
+  /* ====== Main Canvas (artwork) ====== */
+  #canvas {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw;
+    height: 100vh;
+    background:
+      radial-gradient(ellipse at 25% 15%, rgba(255,253,245,0.6) 0%, transparent 55%),
+      radial-gradient(ellipse at 75% 85%, rgba(225,215,195,0.4) 0%, transparent 50%),
+      linear-gradient(135deg, #f6f1e5 0%, #efe8d6 45%, #f3ecda 100%);
+    cursor: none;
+  }
+
+  /* ====== Overlay Canvas (cursor + effects) ====== */
+  #overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* ====== Decorative scroll text ====== */
+  .scroll-deco {
+    position: fixed;
+    left: 28px;
+    top: 50%;
+    transform: translateY(-50%);
+    writing-mode: vertical-rl;
+    font-family: 'Ma Shan Zheng', cursive;
+    font-size: 26px;
+    color: rgba(120, 90, 50, 0.1);
+    letter-spacing: 12px;
+    z-index: 5;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  .scroll-deco-r {
+    position: fixed;
+    right: 28px;
+    bottom: 220px;
+    writing-mode: vertical-rl;
+    font-family: 'Ma Shan Zheng', cursive;
+    font-size: 22px;
+    color: rgba(120, 90, 50, 0.08);
+    letter-spacing: 10px;
+    z-index: 5;
+    pointer-events: none;
+  }
+
+  /* ====== Video feed ====== */
+  #video-container {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    width: 240px;
+    height: 180px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 3px solid rgba(139, 90, 43, 0.25);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.25);
+    z-index: 20;
+    background: #111;
+    display: none;
+  }
+
+  #video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+  }
+
+  #hand-overlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    transform: scaleX(-1);
+  }
+
+  .video-label {
+    position: absolute;
+    top: 6px;
+    left: 8px;
+    font-size: 11px;
+    color: rgba(245,240,228,0.6);
+    letter-spacing: 2px;
+    z-index: 2;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+  }
+
+  /* ====== Intro screen ====== */
+  #intro {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at center, #2a241e 0%, #15110d 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    transition: opacity 0.8s ease;
+  }
+
+  #intro.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .intro-ink {
+    position: absolute;
+    width: 600px;
+    height: 600px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(80,60,40,0.15) 0%, transparent 70%);
+    animation: breathe 4s ease-in-out infinite;
+  }
+
+  @keyframes breathe {
+    0%, 100% { transform: scale(1); opacity: 0.5; }
+    50% { transform: scale(1.15); opacity: 0.8; }
+  }
+
+  .intro-title {
+    font-family: 'Ma Shan Zheng', cursive;
+    font-size: 130px;
+    color: #f5f0e4;
+    text-shadow: 0 0 60px rgba(255,240,220,0.08);
+    margin-bottom: 6px;
+    position: relative;
+    z-index: 1;
+    animation: fadeInUp 1.4s ease;
+  }
+
+  .intro-subtitle {
+    font-size: 16px;
+    color: rgba(245, 240, 228, 0.4);
+    letter-spacing: 10px;
+    margin-bottom: 50px;
+    position: relative;
+    z-index: 1;
+    animation: fadeInUp 1.4s ease 0.3s both;
+  }
+
+  .intro-desc {
+    color: rgba(245, 240, 228, 0.35);
+    font-size: 14px;
+    text-align: center;
+    line-height: 2.2;
+    max-width: 480px;
+    margin-bottom: 50px;
+    position: relative;
+    z-index: 1;
+    animation: fadeInUp 1.4s ease 0.5s both;
+  }
+
+  .intro-desc span {
+    color: rgba(245, 240, 228, 0.6);
+  }
+
+  .start-btn {
+    padding: 14px 64px;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 17px;
+    font-weight: 300;
+    color: #f5f0e4;
+    background: transparent;
+    border: 1px solid rgba(245, 240, 228, 0.25);
+    border-radius: 2px;
+    cursor: pointer;
+    letter-spacing: 6px;
+    transition: all 0.4s ease;
+    position: relative;
+    z-index: 1;
+    animation: fadeInUp 1.4s ease 0.7s both;
+  }
+
+  .start-btn:hover {
+    background: rgba(245, 240, 228, 0.08);
+    border-color: rgba(245, 240, 228, 0.5);
+    letter-spacing: 8px;
+    padding: 14px 72px;
+  }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(24px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ====== HUD: gesture indicator ====== */
+  #hud {
+    position: fixed;
+    top: 24px;
+    left: 24px;
+    z-index: 20;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .gesture-indicator {
+    background: rgba(26, 22, 18, 0.72);
+    color: #f5f0e4;
+    padding: 12px 26px;
+    border-radius: 6px;
+    font-family: 'Ma Shan Zheng', cursive;
+    font-size: 22px;
+    letter-spacing: 4px;
+    backdrop-filter: blur(12px);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transition: all 0.3s ease;
+    min-width: 200px;
+    border: 1px solid rgba(245,240,228,0.08);
+  }
+
+  .gesture-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    transition: all 0.3s ease;
+    box-shadow: 0 0 8px currentColor;
+  }
+
+  .brush-label {
+    background: rgba(26, 22, 18, 0.55);
+    color: rgba(245, 240, 228, 0.6);
+    padding: 6px 18px;
+    border-radius: 4px;
+    font-size: 13px;
+    letter-spacing: 3px;
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(245,240,228,0.06);
+  }
+
+  /* ====== Instructions panel ====== */
+  #instructions {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    z-index: 20;
+    background: rgba(26, 22, 18, 0.72);
+    color: rgba(245, 240, 228, 0.75);
+    padding: 18px 22px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 2.1;
+    backdrop-filter: blur(12px);
+    max-width: 300px;
+    display: none;
+    border: 1px solid rgba(245,240,228,0.08);
+  }
+
+  #instructions h3 {
+    font-family: 'Ma Shan Zheng', cursive;
+    font-size: 20px;
+    color: #f5f0e4;
+    margin-bottom: 10px;
+    letter-spacing: 3px;
+  }
+
+  .gesture-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 3px 0;
+  }
+
+  .gesture-badge {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+    font-weight: 700;
+  }
+
+  /* ====== Control buttons ====== */
+  #controls {
+    position: fixed;
+    bottom: 24px;
+    left: 24px;
+    z-index: 20;
+    display: none;
+    gap: 10px;
+  }
+
+  .ctrl-btn {
+    padding: 10px 22px;
+    font-family: 'Noto Serif SC', serif;
+    font-size: 14px;
+    font-weight: 400;
+    color: #3a3028;
+    background: rgba(246, 241, 229, 0.88);
+    border: 1px solid rgba(139, 90, 43, 0.15);
+    border-radius: 4px;
+    cursor: pointer;
+    letter-spacing: 3px;
+    backdrop-filter: blur(10px);
+    transition: all 0.3s ease;
+  }
+
+  .ctrl-btn:hover {
+    background: rgba(246, 241, 229, 1);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.12);
+  }
+
+  .ctrl-btn:active {
+    transform: translateY(0);
+  }
+
+  /* ====== Status toast ====== */
+  #status {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 50;
+    background: rgba(26, 22, 18, 0.88);
+    color: #f5f0e4;
+    padding: 22px 44px;
+    border-radius: 10px;
+    font-size: 15px;
+    text-align: center;
+    display: none;
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(245,240,228,0.1);
+    letter-spacing: 2px;
+  }
+
+  #status.show { display: block; }
+
+  .loading-spinner {
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    border: 2px solid rgba(245, 240, 228, 0.15);
+    border-top-color: #f5f0e4;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    margin-right: 10px;
+    vertical-align: middle;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ====== Seal character toast ====== */
+  .seal-toast {
+    position: fixed;
+    top: 45%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.5);
+    font-family: 'Ma Shan Zheng', cursive;
+    font-size: 48px;
+    color: #b22222;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 25;
+    transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    text-shadow: 0 2px 20px rgba(178, 34, 34, 0.3);
+  }
+
+  .seal-toast.show {
+    opacity: 0.7;
+    transform: translate(-50%, -50%) scale(1);
+  }
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+<canvas id="overlay"></canvas>
+
+<div class="scroll-deco">以手为笔　以空为纸</div>
+<div class="scroll-deco-r">墨分五色　气韵生动</div>
+
+<!-- Intro -->
+<div id="intro">
+  <div class="intro-ink"></div>
+  <div class="intro-title">墨韵</div>
+  <div class="intro-subtitle">水 墨 手 势 交 互</div>
+  <div class="intro-desc">
+    以指尖为毫芒，以虚空为宣纸<br>
+    <span>食指</span>书写　<span>捏合</span>印章　<span>掌开</span>泼墨　<span>握拳</span>留白<br>
+    开启摄像头，开始你的水墨之旅
+  </div>
+  <button class="start-btn" id="startBtn">开 始</button>
+</div>
+
+<!-- Video feed -->
+<div id="video-container">
+  <div class="video-label">摄像头</div>
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="hand-overlay"></canvas>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="gesture-indicator" id="gestureIndicator">
+    <div class="gesture-dot" id="gestureDot" style="background: #666; color: #666;"></div>
+    <span id="gestureText">等待手势</span>
+  </div>
+  <div class="brush-label" id="brushLabel">浓墨</div>
+</div>
+
+<!-- Instructions -->
+<div id="instructions">
+  <h3>手势指南</h3>
+  <div class="gesture-item">
+    <div class="gesture-badge" style="background:#1a1a1a;color:#f5f0e4;">✍</div>
+    <span>食指伸出 — 毛笔书写</span>
+  </div>
+  <div class="gesture-item">
+    <div class="gesture-badge" style="background:#b22222;color:#fff;">印</div>
+    <span>拇指食指捏合 — 盖印章</span>
+  </div>
+  <div class="gesture-item">
+    <div class="gesture-badge" style="background:#3a3a3a;color:#ccc;">泼</div>
+    <span>五指张开 — 泼墨挥洒</span>
+  </div>
+  <div class="gesture-item">
+    <div class="gesture-badge" style="background:#888;color:#fff;">擦</div>
+    <span>握拳 — 擦除留白</span>
+  </div>
+</div>
+
+<!-- Controls -->
+<div id="controls">
+  <button class="ctrl-btn" id="clearBtn">清 空</button>
+  <button class="ctrl-btn" id="saveBtn">保 存</button>
+  <button class="ctrl-btn" id="brushBtn">换 笔</button>
+</div>
+
+<!-- Status & toast -->
+<div id="status"></div>
+<div class="seal-toast" id="sealToast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  // ========== Elements ==========
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const overlay = document.getElementById('overlay');
+  const octx = overlay.getContext('2d');
+  const video = document.getElementById('video');
+  const handOverlay = document.getElementById('hand-overlay');
+  const hoctx = handOverlay.getContext('2d');
+  const intro = document.getElementById('intro');
+  const startBtn = document.getElementById('startBtn');
+  const videoContainer = document.getElementById('video-container');
+  const hud = document.getElementById('hud');
+  const instructions = document.getElementById('instructions');
+  const controls = document.getElementById('controls');
+  const gestureText = document.getElementById('gestureText');
+  const gestureDot = document.getElementById('gestureDot');
+  const brushLabel = document.getElementById('brushLabel');
+  const statusEl = document.getElementById('status');
+  const sealToast = document.getElementById('sealToast');
+
+  // ========== State ==========
+  let hands = null;
+  let camera = null;
+  let isRunning = false;
+  let currentGesture = 'idle';
+  let gestureBuffer = [];
+  const GESTURE_BUFFER_SIZE = 5;
+  let prevPoint = null;
+  let smoothWidth = 10;
+  let lastSealTime = 0;
+  let lastSplashTime = 0;
+  let brushStyle = 0;
+  let sealRipples = [];
+  let splashRipples = [];
+  let particles = [];
+
+  // Brush styles
+  const brushStyles = [
+    { name: '浓墨', color: 'rgba(18, 16, 14, 0.88)', baseWidth: 11, dry: false },
+    { name: '淡墨', color: 'rgba(50, 42, 35, 0.28)', baseWidth: 16, dry: false },
+    { name: '枯笔', color: 'rgba(25, 20, 16, 0.55)', baseWidth: 7,  dry: true  }
+  ];
+
+  // Seal characters
+  const sealChars = ['福','寿','墨','韵','道','心','禅','静','雅','和','善','真','悟','空','缘','乐','仁','义','智','信'];
+
+  // ========== Init particles ==========
+  function initParticles() {
+    particles = [];
+    for (let i = 0; i < 18; i++) {
+      particles.push({
+        x: Math.random() * window.innerWidth,
+        y: Math.random() * window.innerHeight,
+        vx: (Math.random() - 0.5) * 0.25,
+        vy: (Math.random() - 0.5) * 0.15 - 0.05,
+        size: Math.random() * 2.5 + 0.5,
+        opacity: Math.random() * 0.06 + 0.015,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+  }
+
+  // ========== Resize ==========
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    overlay.width = window.innerWidth;
+    overlay.height = window.innerHeight;
+    const vw = videoContainer.clientWidth || 240;
+    const vh = videoContainer.clientHeight || 180;
+    handOverlay.width = vw;
+    handOverlay.height = vh;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  initParticles();
+
+  // ========== Status helper ==========
+  function showStatus(msg, duration) {
+    statusEl.innerHTML = msg;
+    statusEl.classList.add('show');
+    if (duration) {
+      setTimeout(function() { statusEl.classList.remove('show'); }, duration);
+    }
+  }
+  function hideStatus() {
+    statusEl.classList.remove('show');
+  }
+
+  // ========== Gesture detection ==========
+  function detectGesture(lm) {
+    // Finger extension (tip above pip in y)
+    var isExt = function(tip, pip) {
+      return lm[tip].y < lm[pip].y - 0.02;
+    };
+
+    var indexExt  = isExt(8, 6);
+    var middleExt = isExt(12, 10);
+    var ringExt   = isExt(16, 14);
+    var pinkyExt  = isExt(20, 18);
+
+    // Pinch distance (thumb tip to index tip)
+    var pinchDist = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+    var isPinching = pinchDist < 0.055;
+
+    var extCount = [indexExt, middleExt, ringExt, pinkyExt].filter(function(b) { return b; }).length;
+
+    // Fist — no fingers extended, not pinching
+    if (extCount === 0 && !isPinching) {
+      return 'erase';
+    }
+
+    // Pinch — thumb + index close, index not fully extended
+    if (isPinching && !indexExt) {
+      return 'seal';
+    }
+
+    // Open palm — 3+ fingers extended
+    if (extCount >= 3) {
+      return 'splash';
+    }
+
+    // Writing — index extended, middle curled
+    if (indexExt && !middleExt) {
+      return 'write';
+    }
+
+    return 'idle';
+  }
+
+  // Smooth gesture with buffer
+  function smoothGesture(raw) {
+    gestureBuffer.push(raw);
+    if (gestureBuffer.length > GESTURE_BUFFER_SIZE) {
+      gestureBuffer.shift();
+    }
+    // Pick most common in buffer
+    var counts = {};
+    var best = raw, bestCount = 0;
+    for (var i = 0; i < gestureBuffer.length; i++) {
+      var g = gestureBuffer[i];
+      counts[g] = (counts[g] || 0) + 1;
+      if (counts[g] > bestCount) {
+        bestCount = counts[g];
+        best = g;
+      }
+    }
+    // Require at least 3 out of 5 to change
+    if (bestCount >= 3) {
+      currentGesture = best;
+    }
+  }
+
+  // ========== Coordinate mapping ==========
+  function mapPoint(landmark) {
+    return {
+      x: (1 - landmark.x) * canvas.width,
+      y: landmark.y * canvas.height
+    };
+  }
+
+  // ========== Drawing: ink stroke ==========
+  function drawStroke(from, to) {
+    var style = brushStyles[brushStyle];
+    var dist = Math.hypot(to.x - from.x, to.y - from.y);
+    var speed = Math.min(dist / 35, 1);
+
+    // Slower = thicker (like real brush pressure)
+    var targetWidth = style.baseWidth * (1.6 - speed * 0.9);
+    // Smooth width transitions
+    smoothWidth = smoothWidth * 0.65 + targetWidth * 0.35;
+    var w = Math.max(1, smoothWidth);
+
+    ctx.strokeStyle = style.color;
+    ctx.lineWidth = w;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    var midX = (from.x + to.x) / 2;
+    var midY = (from.y + to.y) / 2;
+    ctx.quadraticCurveTo(from.x, from.y, midX, midY);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+
+    // Dry brush — scatter ink dots alongside
+    if (style.dry) {
+      var steps = Math.max(1, Math.ceil(dist / 4));
+      for (var i = 0; i < steps; i++) {
+        var t = i / steps;
+        var px = from.x + (to.x - from.x) * t + (Math.random() - 0.5) * w * 1.5;
+        var py = from.y + (to.y - from.y) * t + (Math.random() - 0.5) * w * 1.5;
+        var r = Math.random() * 1.8;
+        ctx.fillStyle = 'rgba(25, 20, 16, ' + (Math.random() * 0.25) + ')';
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // ========== Drawing: seal stamp ==========
+  function drawSeal(x, y) {
+    var size = 48 + Math.random() * 18;
+    var char = sealChars[Math.floor(Math.random() * sealChars.length)];
+    var angle = (Math.random() - 0.5) * 0.25;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    var half = size / 2;
+
+    // Irregular red square (hand-carved feel)
+    ctx.fillStyle = 'rgba(165, 30, 28, 0.82)';
+    ctx.beginPath();
+    ctx.moveTo(-half + rnd(-3, 3), -half + rnd(-3, 3));
+    ctx.lineTo( half + rnd(-3, 3), -half + rnd(-3, 3));
+    ctx.lineTo( half + rnd(-3, 3),  half + rnd(-3, 3));
+    ctx.lineTo(-half + rnd(-3, 3),  half + rnd(-3, 3));
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner border
+    ctx.strokeStyle = 'rgba(245, 235, 220, 0.4)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-half + 5, -half + 5);
+    ctx.lineTo( half - 5, -half + 5);
+    ctx.lineTo( half - 5,  half - 5);
+    ctx.lineTo(-half + 5,  half - 5);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Character
+    ctx.fillStyle = 'rgba(245, 235, 220, 0.92)';
+    ctx.font = 'bold ' + (size * 0.62) + 'px "Ma Shan Zheng", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(char, 0, 2);
+
+    ctx.restore();
+
+    // Add ripple effect
+    sealRipples.push({ x: x, y: y, radius: size * 0.5, opacity: 0.5 });
+
+    // Show character toast
+    sealToast.textContent = char;
+    sealToast.classList.add('show');
+    setTimeout(function() { sealToast.classList.remove('show'); }, 550);
+  }
+
+  function rnd(min, max) { return min + Math.random() * (max - min); }
+
+  // ========== Drawing: ink splash ==========
+  function drawSplash(x, y) {
+    var blobs = 7 + Math.floor(Math.random() * 5);
+
+    // Central burst
+    var centerR = 25 + Math.random() * 18;
+    var cg = ctx.createRadialGradient(x, y, 0, x, y, centerR);
+    cg.addColorStop(0, 'rgba(12, 10, 8, 0.65)');
+    cg.addColorStop(0.5, 'rgba(20, 16, 12, 0.35)');
+    cg.addColorStop(1, 'rgba(20, 16, 12, 0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(x, y, centerR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Surrounding blobs
+    for (var i = 0; i < blobs; i++) {
+      var angle = (Math.PI * 2 * i) / blobs + Math.random() * 0.6;
+      var dist = Math.random() * 55 + 18;
+      var bx = x + Math.cos(angle) * dist;
+      var by = y + Math.sin(angle) * dist;
+      var r = Math.random() * 22 + 6;
+
+      var grad = ctx.createRadialGradient(bx, by, 0, bx, by, r);
+      grad.addColorStop(0, 'rgba(15, 12, 10, ' + (0.35 + Math.random() * 0.25) + ')');
+      grad.addColorStop(0.6, 'rgba(25, 20, 15, ' + (0.15 + Math.random() * 0.15) + ')');
+      grad.addColorStop(1, 'rgba(25, 20, 15, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(bx, by, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // A few scattered droplets
+    for (var j = 0; j < 6; j++) {
+      var da = Math.random() * Math.PI * 2;
+      var dd = Math.random() * 90 + 30;
+      var dx = x + Math.cos(da) * dd;
+      var dy = y + Math.sin(da) * dd;
+      var dr = Math.random() * 4 + 1;
+      ctx.fillStyle = 'rgba(15, 12, 10, ' + (0.2 + Math.random() * 0.3) + ')';
+      ctx.beginPath();
+      ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    splashRipples.push({ x: x, y: y, radius: 10, opacity: 0.3 });
+  }
+
+  // ========== Drawing: erase ==========
+  function eraseAt(x, y) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.beginPath();
+    ctx.arc(x, y, 38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // ========== Draw hand skeleton on video overlay ==========
+  function drawHandSkeleton(landmarks) {
+    var w = handOverlay.width;
+    var h = handOverlay.height;
+    hoctx.clearRect(0, 0, w, h);
+
+    if (!landmarks || landmarks.length === 0) return;
+
+    var connections = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],
+      [0,17]
+    ];
+
+    hoctx.strokeStyle = 'rgba(245, 240, 228, 0.55)';
+    hoctx.lineWidth = 1.8;
+    for (var i = 0; i < connections.length; i++) {
+      var a = connections[i][0], b = connections[i][1];
+      hoctx.beginPath();
+      hoctx.moveTo(landmarks[a].x * w, landmarks[a].y * h);
+      hoctx.lineTo(landmarks[b].x * w, landmarks[b].y * h);
+      hoctx.stroke();
+    }
+
+    for (var j = 0; j < landmarks.length; j++) {
+      var lm = landmarks[j];
+      var isTip = (j === 8);
+      hoctx.fillStyle = isTip ? '#e74c3c' : 'rgba(245, 240, 228, 0.8)';
+      hoctx.beginPath();
+      hoctx.arc(lm.x * w, lm.y * h, isTip ? 4.5 : 2.5, 0, Math.PI * 2);
+      hoctx.fill();
+    }
+  }
+
+  // ========== Draw cursor on main overlay ==========
+  function drawCursor(x, y) {
+    var colors = {
+      'write':  '#1a1a1a',
+      'seal':   '#b22222',
+      'splash': '#3a3a3a',
+      'erase':  '#999',
+      'idle':   '#9a8a70'
+    };
+    var color = colors[currentGesture] || colors.idle;
+    var radius;
+    if (currentGesture === 'write') {
+      radius = brushStyles[brushStyle].baseWidth / 2 + 5;
+    } else if (currentGesture === 'erase') {
+      radius = 38;
+    } else {
+      radius = 22;
+    }
+
+    // Outer ring
+    octx.strokeStyle = color;
+    octx.lineWidth = 2;
+    octx.globalAlpha = 0.5;
+    octx.beginPath();
+    octx.arc(x, y, radius, 0, Math.PI * 2);
+    octx.stroke();
+
+    // Dashed inner ring for erase
+    if (currentGesture === 'erase') {
+      octx.setLineDash([6, 4]);
+      octx.globalAlpha = 0.35;
+      octx.beginPath();
+      octx.arc(x, y, radius - 6, 0, Math.PI * 2);
+      octx.stroke();
+      octx.setLineDash([]);
+    }
+
+    // Center dot
+    octx.globalAlpha = 0.35;
+    octx.fillStyle = color;
+    octx.beginPath();
+    octx.arc(x, y, 3.5, 0, Math.PI * 2);
+    octx.fill();
+
+    octx.globalAlpha = 1;
+  }
+
+  // ========== Draw ripples ==========
+  function drawRipples() {
+    // Seal ripples
+    sealRipples = sealRipples.filter(function(r) { return r.opacity > 0.01; });
+    for (var i = 0; i < sealRipples.length; i++) {
+      var sr = sealRipples[i];
+      octx.strokeStyle = 'rgba(178, 34, 34, ' + sr.opacity + ')';
+      octx.lineWidth = 2;
+      octx.beginPath();
+      octx.arc(sr.x, sr.y, sr.radius, 0, Math.PI * 2);
+      octx.stroke();
+      sr.radius += 3;
+      sr.opacity *= 0.94;
+    }
+
+    // Splash ripples
+    splashRipples = splashRipples.filter(function(r) { return r.opacity > 0.01; });
+    for (var j = 0; j < splashRipples.length; j++) {
+      var spr = splashRipples[j];
+      octx.strokeStyle = 'rgba(30, 25, 20, ' + spr.opacity + ')';
+      octx.lineWidth = 1.5;
+      octx.beginPath();
+      octx.arc(spr.x, spr.y, spr.radius, 0, Math.PI * 2);
+      octx.stroke();
+      spr.radius += 2.5;
+      spr.opacity *= 0.93;
+    }
+  }
+
+  // ========== Draw ambient particles ==========
+  function drawParticles() {
+    for (var i = 0; i < particles.length; i++) {
+      var p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.phase += 0.01;
+      if (p.x < -10) p.x = window.innerWidth + 10;
+      if (p.x > window.innerWidth + 10) p.x = -10;
+      if (p.y < -10) p.y = window.innerHeight + 10;
+      if (p.y > window.innerHeight + 10) p.y = -10;
+
+      var op = p.opacity * (0.7 + Math.sin(p.phase) * 0.3);
+      octx.fillStyle = 'rgba(60, 45, 30, ' + op + ')';
+      octx.beginPath();
+      octx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      octx.fill();
+    }
+  }
+
+  // ========== Update gesture UI ==========
+  function updateGestureUI() {
+    var names = {
+      'write':  '毛笔书写',
+      'seal':   '盖 印 章',
+      'splash': '泼墨挥洒',
+      'erase':  '擦除留白',
+      'idle':   '待机中'
+    };
+    var colors = {
+      'write':  '#1a1a1a',
+      'seal':   '#b22222',
+      'splash': '#3a3a3a',
+      'erase':  '#999',
+      'idle':   '#9a8a70'
+    };
+    gestureText.textContent = names[currentGesture] || '待机中';
+    var c = colors[currentGesture] || '#666';
+    gestureDot.style.background = c;
+    gestureDot.style.color = c;
+  }
+
+  // ========== MediaPipe onResults ==========
+  function onResults(results) {
+    // Clear overlay
+    octx.clearRect(0, 0, overlay.width, overlay.height);
+
+    // Draw ambient particles
+    drawParticles();
+
+    if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+      drawHandSkeleton(null);
+      prevPoint = null;
+      if (currentGesture !== 'idle') {
+        currentGesture = 'idle';
+        gestureBuffer = [];
+        updateGestureUI();
+      }
+      drawRipples();
+      return;
+    }
+
+    var landmarks = results.multiHandLandmarks[0];
+
+    // Draw skeleton on video overlay
+    drawHandSkeleton(landmarks);
+
+    // Detect & smooth gesture
+    var raw = detectGesture(landmarks);
+    smoothGesture(raw);
+
+    // Map index fingertip to canvas
+    var point = mapPoint(landmarks[8]);
+
+    // Draw cursor
+    drawCursor(point.x, point.y);
+
+    // Handle actions
+    var now = Date.now();
+
+    switch (currentGesture) {
+      case 'write':
+        if (prevPoint) {
+          var d = Math.hypot(point.x - prevPoint.x, point.y - prevPoint.y);
+          if (d < 120) { // prevent jumps
+            drawStroke(prevPoint, point);
+          }
+        }
+        prevPoint = point;
+        break;
+
+      case 'seal':
+        if (now - lastSealTime > 700) {
+          drawSeal(point.x, point.y);
+          lastSealTime = now;
+        }
+        prevPoint = null;
+        break;
+
+      case 'splash':
+        if (now - lastSplashTime > 450) {
+          drawSplash(point.x, point.y);
+          lastSplashTime = now;
+        }
+        prevPoint = null;
+        break;
+
+      case 'erase':
+        eraseAt(point.x, point.y);
+        prevPoint = null;
+        break;
+
+      default:
+        prevPoint = null;
+    }
+
+    // Draw ripples
+    drawRipples();
+
+    updateGestureUI();
+  }
+
+  // ========== Initialize MediaPipe ==========
+  async function initMediaPipe() {
+    if (typeof Hands === 'undefined' || typeof Camera === 'undefined') {
+      showStatus('无法加载手势识别库，请检查网络连接', 5000);
+      return;
+    }
+
+    showStatus('<span class="loading-spinner"></span>正在加载手势识别模型…');
+
+    hands = new Hands({
+      locateFile: function(file) {
+        return 'https://cdn.jsdelivr.net/npm/@mediapipe/hands/' + file;
+      }
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.7,
+      minTrackingConfidence: 0.5
+    });
+
+    hands.onResults(onResults);
+
+    showStatus('<span class="loading-spinner"></span>正在开启摄像头…');
+
+    try {
+      camera = new Camera(video, {
+        onFrame: async function() {
+          if (isRunning && hands) {
+            await hands.send({ image: video });
+          }
+        },
+        width: 640,
+        height: 480
+      });
+
+      await camera.start();
+      hideStatus();
+      setTimeout(function() {
+        showStatus('将手伸到摄像头前，开始创作', 2500);
+      }, 300);
+    } catch (err) {
+      showStatus('摄像头开启失败：' + (err.message || err), 5000);
+      console.error(err);
+    }
+  }
+
+  // ========== Start button ==========
+  startBtn.addEventListener('click', function() {
+    intro.classList.add('hidden');
+    setTimeout(function() {
+      intro.style.display = 'none';
+      videoContainer.style.display = 'block';
+      hud.style.display = 'flex';
+      instructions.style.display = 'block';
+      controls.style.display = 'flex';
+      resize();
+      isRunning = true;
+      initMediaPipe();
+    }, 800);
+  });
+
+  // ========== Clear button ==========
+  document.getElementById('clearBtn').addEventListener('click', function() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    sealRipples = [];
+    splashRipples = [];
+    showStatus('画布已清空', 1500);
+  });
+
+  // ========== Save button ==========
+  document.getElementById('saveBtn').addEventListener('click', function() {
+    var tempCanvas = document.createElement('canvas');
+    tempCanvas.width = canvas.width;
+    tempCanvas.height = canvas.height;
+    var tctx = tempCanvas.getContext('2d');
+
+    // Rice paper background
+    var bg = tctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    bg.addColorStop(0, '#f6f1e5');
+    bg.addColorStop(0.5, '#efe8d6');
+    bg.addColorStop(1, '#f3ecda');
+    tctx.fillStyle = bg;
+    tctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Subtle texture
+    for (var i = 0; i < 200; i++) {
+      tctx.fillStyle = 'rgba(180, 160, 130, ' + (Math.random() * 0.03) + ')';
+      tctx.beginPath();
+      tctx.arc(Math.random() * canvas.width, Math.random() * canvas.height, Math.random() * 2, 0, Math.PI * 2);
+      tctx.fill();
+    }
+
+    // Draw artwork
+    tctx.drawImage(canvas, 0, 0);
+
+    // Seal mark in corner
+    tctx.save();
+    tctx.translate(canvas.width - 60, canvas.height - 60);
+    tctx.fillStyle = 'rgba(165, 30, 28, 0.75)';
+    tctx.fillRect(-20, -20, 40, 40);
+    tctx.fillStyle = 'rgba(245, 235, 220, 0.9)';
+    tctx.font = 'bold 24px "Ma Shan Zheng", serif';
+    tctx.textAlign = 'center';
+    tctx.textBaseline = 'middle';
+    tctx.fillText('墨', 0, 1);
+    tctx.restore();
+
+    var link = document.createElement('a');
+    link.download = '墨韵_' + Date.now() + '.png';
+    link.href = tempCanvas.toDataURL('image/png');
+    link.click();
+
+    showStatus('作品已保存', 1500);
+  });
+
+  // ========== Brush style button ==========
+  document.getElementById('brushBtn').addEventListener('click', function() {
+    brushStyle = (brushStyle + 1) % brushStyles.length;
+    brushLabel.textContent = brushStyles[brushStyle].name;
+    showStatus('笔墨：' + brushStyles[brushStyle].name, 1500);
+  });
+
+})();
+</script>
+</body>
+</html>
